@@ -1,0 +1,72 @@
+spring:
+  application:
+    name: hirehub
+  # 'dev' profile (H2 in-memory) is active by default so the app runs with ZERO database setup.
+  # Override with:  --spring.profiles.active=prod   (uses MySQL) when deploying.
+  profiles:
+    active: dev
+
+server:
+  port: 8080
+
+# Swagger / OpenAPI UI location
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+
+# Actuator: production-style health & metrics endpoints
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+
+# ---- Our own application config (read via @Value in JwtService) ----
+app:
+  jwt:
+    # In real life this comes from an env var / AWS Secrets Manager, never hard-coded.
+    secret: ${JWT_SECRET:hirehub-dev-secret-please-change-this-to-a-long-random-256-bit-value-0123456789}
+    expiration-ms: 86400000   # token valid for 24 hours
+
+---
+# ===================== DEV profile: H2 file-based (data survives restarts) =====================
+spring:
+  config:
+    activate:
+      on-profile: dev
+  datasource:
+    # File-based H2: accounts/jobs/applications PERSIST across restarts (a DB file under ./data).
+    # (Previously this was in-memory, which wiped all users on every restart -> stale login tokens.)
+    url: jdbc:h2:file:./data/hirehub;MODE=MySQL;AUTO_SERVER=TRUE
+    driver-class-name: org.h2.Driver
+    username: sa
+    password:
+  jpa:
+    hibernate:
+      ddl-auto: update           # create tables if missing, then KEEP the data
+    show-sql: true               # log the SQL Hibernate runs (great for learning)
+    properties:
+      hibernate:
+        format_sql: true
+  h2:
+    console:
+      enabled: true              # browse the DB at http://localhost:8080/h2-console
+
+---
+# ===================== PROD profile: MySQL =====================
+spring:
+  config:
+    activate:
+      on-profile: prod
+  datasource:
+    url: ${DB_URL:jdbc:mysql://localhost:3306/hirehub?createDatabaseIfNotExist=true}
+    username: ${DB_USERNAME:hirehub}
+    password: ${DB_PASSWORD:hirehub}
+  jpa:
+    hibernate:
+      ddl-auto: update           # in real prod you'd use Flyway/Liquibase migrations instead
+    show-sql: false
+
+logging:
+  level:
+    com.zaxxer.hikari: DEBUG
